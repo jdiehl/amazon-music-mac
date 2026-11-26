@@ -19,7 +19,19 @@ struct MiniPlayerView: View {
         HStack(alignment: .center, spacing: Space.m) {
             VStack(alignment: .leading, spacing: 0) {
                 if let track {
-                    MiniTitleBlock(track: track)
+                    HStack(alignment: .top, spacing: Space.xxs) {
+                        MiniTitleBlock(track: track)
+                        Button {
+                            MainWindowCoordinator.shared.open()
+                        } label: {
+                            Image(systemName: "macwindow")
+                                .font(Glyph.control)
+                        }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .help("Open main window")
+                        .accessibilityLabel("Open main window")
+                    }
                 } else {
                     MiniPlaceholderText(signedOut: player.popoverMode == .signedOut)
                 }

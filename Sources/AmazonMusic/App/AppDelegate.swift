@@ -5,6 +5,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// App.init runs before the delegate exists; it parks references here and the delegate picks them up.
     static var pending: (player: PlayerState, bridge: PlayerBridge)?
     static var pendingWeb: WebController?
+    static var pendingSettings: AppSettings?
     private var pendingRoute: (route: URLRouter.Route, at: Date)?
     var player: PlayerState? { Self.pending?.player }
     var bridge: PlayerBridge? { Self.pending?.bridge }
@@ -35,6 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         case .normal:
             statusMenu.start()
             startAgentSocket()
+            // Apply dock-icon visibility if the user previously opted in; regular is the default for normal launches.
+            if let settings = Self.pendingSettings, settings.hideDockIcon {
+                NSApp.setActivationPolicy(.accessory)
+            }
         case .snapshot(let dir):
             NSApp.setActivationPolicy(.accessory)
             closeAllWindows()

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -16,7 +17,36 @@ final class AppSettings {
             else { defaults.removeObject(forKey: "customUserAgent") }
         }
     }
-    var showMenuBar: Bool { didSet { defaults.set(showMenuBar, forKey: "showMenuBar") } }
+    var showMenuBar: Bool {
+        didSet {
+            // Hiding the dock icon requires the menu bar icon; force it on when needed.
+            if hideDockIcon && !showMenuBar { showMenuBar = true; return }
+            defaults.set(showMenuBar, forKey: "showMenuBar")
+        }
+    }
+    /// When true, hides the Dock icon (accessory activation policy) so the app is reachable only via the menu bar icon. Default off.
+    var hideDockIcon: Bool {
+        didSet {
+            // Turning this on without the menu bar icon would strand the user; force menu bar on first.
+            if hideDockIcon && !showMenuBar {
+                showMenuBar = true // its didSet will persist it, then return here
+            }
+            defaults.set(hideDockIcon, forKey: Self.hideDockIconKey)
+
+            // Capture the key/frontmost window before changing policy, since the app may background.
+            let front = NSApp.keyWindow ?? NSApp.windows.first { $0.isVisible }
+            NSApp.setActivationPolicy(hideDockIcon ? .accessory : .regular)
+
+            // Defer to the next runloop tick so the activation-policy change completes first.
+            if let front {
+                DispatchQueue.main.async {
+                    NSApp.activate(ignoringOtherApps: true)
+                    front.makeKeyAndOrderFront(nil)
+                }
+            }
+        }
+    }
+    static let hideDockIconKey = "hideDockIcon"
     var notificationsEnabled: Bool { didSet { defaults.set(notificationsEnabled, forKey: "notificationsEnabled") } }
     var notifyWhenFrontmost: Bool { didSet { defaults.set(notifyWhenFrontmost, forKey: "notifyWhenFrontmost") } }
     /// Hides podcast UI in the web page (hideSections.js, section "podcasts"). Applied live by WebController.
@@ -40,6 +70,7 @@ final class AppSettings {
         startURL = defaults.string(forKey: "startURL") ?? Self.defaultStartURL
         customUserAgent = defaults.string(forKey: "customUserAgent")
         showMenuBar = defaults.object(forKey: "showMenuBar") as? Bool ?? true
+        hideDockIcon = defaults.object(forKey: Self.hideDockIconKey) as? Bool ?? false
         notificationsEnabled = defaults.object(forKey: "notificationsEnabled") as? Bool ?? false
         notifyWhenFrontmost = defaults.object(forKey: "notifyWhenFrontmost") as? Bool ?? false
         hidePodcasts = defaults.object(forKey: Self.hidePodcastsKey) as? Bool ?? false
@@ -47,6 +78,12 @@ final class AppSettings {
         hideGetApp = defaults.object(forKey: Self.hideGetAppKey) as? Bool ?? true
         hideHomeBanner = defaults.object(forKey: Self.hideHomeBannerKey) as? Bool ?? true
         theme = Theme(stored: defaults.string(forKey: Self.themeKey))
+        // Ensure the invariant at launch: hideDockIcon implies showMenuBar.
+        // Property observers do not run during init, so persist explicitly.
+        if hideDockIcon && !showMenuBar {
+            showMenuBar = true
+            defaults.set(showMenuBar, forKey: "showMenuBar")
+        }
     }
 }
 
