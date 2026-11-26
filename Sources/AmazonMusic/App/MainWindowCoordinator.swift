@@ -22,6 +22,9 @@ final class MainWindowCoordinator {
     var openWindowAction: (() -> Void)?
     private var closeObserver: NSObjectProtocol?
     private weak var webView: WKWebView?
+    /// The SwiftUI hosting view that contains the WKWebView. Used to re-parent the webView back
+    /// after `park()` moves it to the parking window.
+    private weak var webViewHostingView: NSView?
 
     private lazy var parkingWindow: NSWindow = {
         let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 900, height: 600),
@@ -41,6 +44,7 @@ final class MainWindowCoordinator {
     /// Called by the window accessor once the main NSWindow exists.
     func register(window: NSWindow, webView: WKWebView) {
         self.webView = webView
+        self.webViewHostingView = webView.superview
         guard mainWindow !== window else { return }
         mainWindow = window
         window.isReleasedWhenClosed = false
@@ -65,6 +69,16 @@ final class MainWindowCoordinator {
         host.orderFrontRegardless()
     }
 
+    /// Moves the WKWebView from the parking window back into the SwiftUI hosting view in the main window.
+    /// Called after `open()` makes the main window visible, so the page renders again.
+    private func reattach() {
+        guard let webView, let hosting = webViewHostingView, webView.window !== mainWindow else { return }
+        webView.removeFromSuperview()
+        webView.frame = hosting.bounds
+        webView.autoresizingMask = [.width, .height]
+        hosting.addSubview(webView)
+    }
+
     var isMainWindowVisible: Bool { mainWindow?.isVisible ?? false }
 
     func open() {
@@ -72,6 +86,7 @@ final class MainWindowCoordinator {
         if let w = mainWindow {
             if w.isMiniaturized { w.deminiaturize(nil) }
             w.makeKeyAndOrderFront(nil)
+            reattach()
         } else if let open = openWindowAction {
             open()
         } else {
