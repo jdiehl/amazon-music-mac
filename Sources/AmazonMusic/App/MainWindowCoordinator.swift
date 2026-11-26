@@ -1,4 +1,5 @@
 import AppKit
+import OSLog
 import SwiftUI
 import WebKit
 
@@ -16,6 +17,7 @@ import WebKit
 @MainActor
 final class MainWindowCoordinator {
     static let shared = MainWindowCoordinator()
+    private static let log = Logger(subsystem: "com.khalidabuhakmeh.amazonmusic", category: "window")
 
     private(set) weak var mainWindow: NSWindow?
     /// Set from the SwiftUI scene (captures `openWindow`), used when the window was torn down.
@@ -61,6 +63,7 @@ final class MainWindowCoordinator {
         guard let webView else { return }
         let host = parkingWindow
         if webView.window !== host {
+            Self.log.debug("park: moving webView to parking window")
             webView.removeFromSuperview()
             webView.frame = host.contentView?.bounds ?? .zero
             webView.autoresizingMask = [.width, .height]
@@ -72,7 +75,18 @@ final class MainWindowCoordinator {
     /// Moves the WKWebView from the parking window back into the SwiftUI hosting view in the main window.
     /// Called after `open()` makes the main window visible, so the page renders again.
     private func reattach() {
-        guard let webView, let hosting = webViewHostingView, webView.window !== mainWindow else { return }
+        guard let webView else { return }
+        guard let hosting = webViewHostingView else {
+            // Hosting view is gone (SwiftUI tore down the hierarchy). Fallback: recreate via SwiftUI.
+            Self.log.debug("reattach: hosting view nil, using openWindowAction fallback")
+            openWindowAction?()
+            return
+        }
+        guard webView.window !== mainWindow else {
+            Self.log.debug("reattach: webView already in mainWindow")
+            return
+        }
+        Self.log.debug("reattach: moving webView from parking window to hosting view")
         webView.removeFromSuperview()
         webView.frame = hosting.bounds
         webView.autoresizingMask = [.width, .height]
